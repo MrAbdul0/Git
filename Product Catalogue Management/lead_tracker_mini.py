@@ -31,6 +31,9 @@ class Lead:
     def __str__(self):
         return f"A potential prospect '{self.prospect}' is interested in {self.product}, was last contacted {self.days_last_contacted()} days ago: {self.action()} recommended"
 
+    def to_dict(self):
+        return {"prospect": self.prospect, "product": self.product, "last_contacted": self.last_contacted.isoformat(), "days_last_contacted": self.days_last_contacted(), "action": self.action()}
+
 class LeadTracker:
     def __init__(self):
         self.leads = []
@@ -63,16 +66,18 @@ class LeadTracker:
         
 
 
-tracker = LeadTracker()
+#tracker = LeadTracker()
+dictate = Lead('Abdulhaqq', 'laptop', parse_date('2026-11-11'))
+print(dictate.to_dict())
 
-leads = tracker.view_all_leads()
-if not leads:
-    print('No leads available')
+#leads = tracker.view_all_leads()
+#if not leads:
+#   print('No leads available')
 
-for lead in leads:
-    print(lead)
+#for lead in leads:
+#    print(lead)
 
-print(f'Total leads: {len(leads)}')
+#print(f'Total leads: {len(leads)}')
 
 
 
