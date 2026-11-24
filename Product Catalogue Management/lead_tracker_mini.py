@@ -15,7 +15,8 @@ def parse_date(text):
     return parsed
 
 class Lead:
-    def __init__(self, prospect, product, last_contacted):
+    def __init__(self, prospect, product, last_contacted, lead_id=None):
+        self.id = lead_id
         self.prospect = prospect
         self.product = product
         self.last_contacted = last_contacted
@@ -37,7 +38,8 @@ class Lead:
         return f"A potential prospect .{self.prospect}. is interested in purchasing .{self.product}., was last contacted .{self.days_last_contacted()}. days ago: .{self.action()}."
 
     def to_dict(self):
-        return {"prospect": self.prospect, 
+        return {"id": self.id,
+                "prospect": self.prospect, 
                 "product": self.product, 
                 "last_contacted": self.last_contacted.isoformat(),
                 "days_last_contacted": self.days_last_contacted(),
@@ -69,15 +71,16 @@ class LeadTracker:
         with sqlite3.connect(DB_PATH) as conn:
 
             rows = conn.execute(
-                "SELECT prospect, product, last_contacted FROM leads"
+                "SELECT id, prospect, product, last_contacted FROM leads"
             ).fetchall()
 
-        for prospect, product, last_contacted in rows:
+        for lead_id, prospect, product, last_contacted in rows:
 
             lead = Lead(
                 prospect,
                 product,
-                date.fromisoformat(last_contacted)
+                date.fromisoformat(last_contacted),
+                lead_id                   
             )
 
             self.leads.append(lead)
@@ -103,15 +106,16 @@ class LeadTracker:
         
         with sqlite3.connect(DB_PATH) as conn:
 
-            conn.execute(
+            cursor = conn.execute(
                 """
                 INSERT INTO leads (prospect, product, last_contacted)
                 VALUES (?, ?, ?)
                 """,
                 (prospect, product, last_contacted.isoformat())
             )
+            lead_id = cursor.lastrowid
 
-        self.leads.append(Lead(prospect, product, last_contacted))
+        self.leads.append(Lead(prospect, product, last_contacted, lead_id))
 
         return "Lead added successfully!"
 
