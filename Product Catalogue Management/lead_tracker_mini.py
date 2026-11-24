@@ -1,4 +1,9 @@
+import sqlite3
+from pathlib import Path
 from datetime import datetime, date
+
+DB_PATH = Path(__file__).with_name("leads.db")
+
 
 def parse_date(text):
     try:
@@ -40,8 +45,42 @@ class Lead:
         }
 
 class LeadTracker:
+
     def __init__(self):
         self.leads = []
+        self.create_table()
+        self.load_leads()
+
+    def create_table(self):
+
+        with sqlite3.connect(DB_PATH) as conn:
+
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS leads (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    prospect TEXT NOT NULL,
+                    product TEXT NOT NULL,
+                    last_contacted TEXT NOT NULL
+                )
+            """)
+
+    def load_leads(self):
+
+        with sqlite3.connect(DB_PATH) as conn:
+
+            rows = conn.execute(
+                "SELECT prospect, product, last_contacted FROM leads"
+            ).fetchall()
+
+        for prospect, product, last_contacted in rows:
+
+            lead = Lead(
+                prospect,
+                product,
+                date.fromisoformat(last_contacted)
+            )
+
+            self.leads.append(lead)
 
     def add_lead(self, prospect, product, last_contacted):
         prospect = prospect.strip().lower()
@@ -54,7 +93,7 @@ class LeadTracker:
 
         for item in self.leads:
             if prospect == item.prospect and product == item.product:
-                raise ValueError("This Lead already exist's")
+                raise ValueError("This Lead already exists")
 
         if not isinstance(last_contacted, date):
             raise ValueError('Last contacted has to be a date')
@@ -62,8 +101,19 @@ class LeadTracker:
         if last_contacted > date.today():
             raise ValueError("Date cannot be in the future")
         
+        with sqlite3.connect(DB_PATH) as conn:
+
+            conn.execute(
+                """
+                INSERT INTO leads (prospect, product, last_contacted)
+                VALUES (?, ?, ?)
+                """,
+                (prospect, product, last_contacted.isoformat())
+            )
+
         self.leads.append(Lead(prospect, product, last_contacted))
-        return f"Lead with prospect name '{prospect}' and product '{product}' has been added successfully!"
+
+        return "Lead added successfully!"
 
 
     def view_all_leads(self):

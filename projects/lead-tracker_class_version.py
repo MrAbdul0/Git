@@ -1,4 +1,13 @@
+from datetime import datetime, date
 
+def parse_date(text):
+    try:
+        parsed = datetime.strptime(text.strip(), '%Y-%m-%d').date()
+    except ValueError:
+        raise ValueError('Date must be in YYYY-MM-DD format')
+    if parsed > date.today():
+        raise ValueError('Date cannot be in the future')
+    return parsed
 
 class Lead:
     def __init__(self, prospect, product, last_contacted):
@@ -6,16 +15,19 @@ class Lead:
         self.product = product
         self.last_contacted = last_contacted
 
+    def days_since_contact(self):
+        return (date.today() - self.last_contacted).days
+
     def next_action(self):
-        if self.last_contacted <= 2:
+        if self.days_since_contact() <= 2:
             return 'Wait!'
-        elif self.last_contacted <= 5:
+        elif self.days_since_contact() <= 5:
             return 'Send a reminder'
         else:
             return 'Call now!'
 
     def __str__(self):
-        return f'{self.prospect} is interested in buying {self.product}. Last contacted is {self.last_contacted} days ago, {self.next_action()}'
+        return f'{self.prospect} is interested in buying {self.product}. Last contacted is {self.days_since_contact()} days ago, {self.next_action()}'
 
 class LeadTracker:
     def __init__(self):
@@ -32,14 +44,12 @@ class LeadTracker:
         if not prospect or not product:
             raise ValueError('Prospect or product cannot be empty')
         
-        
-        if last_contacted < 0:
-            raise ValueError('Last contacted cannot be a negative number')
 
-        if not isinstance(last_contacted, int):
-            raise ValueError('Last contacted must be an integer')
+        if not isinstance(last_contacted, date):
+            raise ValueError('Last contacted must be a date')
+
         self.leads.append(Lead(prospect, product, last_contacted))
-        return 'Lead successfully added'
+        return f'Lead for {prospect} interested in {product} added successfully'
 
     def find_lead(self, prospect):
         prospect = prospect.strip().lower()
@@ -52,6 +62,8 @@ class LeadTracker:
                 continue
             return lead
         raise ValueError('Prospect not found')
+
+    
 
     def run_menu(self):
         while True:
@@ -69,11 +81,7 @@ class LeadTracker:
                 try:
                     prospect = input('Enter the prospect name you want to add to the lead:')
                     product = input('Enter the product name:')
-                    try:
-                        last_contacted = int(input('Enter the number of days last contacted: '))
-                    except ValueError:
-                        print('Last contacted must be an integer')
-                        continue
+                    last_contacted = parse_date(input('Enter the date last contacted (YYYY-MM-DD): '))
                     print(self.add_lead(prospect, product, last_contacted))
                 except ValueError as e:
                     print(e)
@@ -86,10 +94,10 @@ class LeadTracker:
 
 
 tracker = LeadTracker()
-tracker.add_lead('David', 'Shoes', 1)
-tracker.add_lead('Sarah', 'Shirts', 4)
-tracker.add_lead('Aisha', 'Bags', 5)
-tracker.add_lead('Michael', 'Watches', 7)
+tracker.add_lead('David', 'Shoes', parse_date('2026-11-14'))
+tracker.add_lead('Sarah', 'Shirts', parse_date('2026-11-15'))
+tracker.add_lead('Aisha', 'Bags', parse_date('2026-11-12'))
+tracker.add_lead('Michael', 'Watches', parse_date('2026-11-11'))
 tracker.run_menu()
 
             
