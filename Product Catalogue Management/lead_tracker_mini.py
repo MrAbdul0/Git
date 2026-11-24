@@ -119,6 +119,12 @@ class LeadTracker:
 
         return "Lead added successfully!"
 
+    def get_lead(self, lead_id):
+        for lead in self.leads:
+            if lead.id == lead_id:
+                return lead
+        raise ValueError("Lead not found")
+
 
     def view_all_leads(self):
         container = []
