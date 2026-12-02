@@ -1,18 +1,8 @@
 import sqlite3
 from pathlib import Path
-from datetime import datetime, date
+from datetime import date
 
 DB_PATH = Path(__file__).with_name("leads.db")
-
-
-def parse_date(text):
-    try:
-        parsed = datetime.strptime(text.strip(), '%Y-%m-%d').date()
-    except ValueError:
-        raise ValueError('Date must be in the format (YYY-MM-DD)')
-    if parsed > date.today():
-        raise ValueError('Date cannot be in the future')
-    return parsed
 
 class Lead:
     def __init__(self, prospect, product, last_contacted, lead_id=None):
@@ -27,15 +17,12 @@ class Lead:
     def action(self):
         if self.days_last_contacted() <= 2:
             return "Don't contact yet: wait!"
-        elif self.days_last_contacted() >= 2 and self.days_last_contacted() <= 3:
+        elif self.days_last_contacted() <= 3:
             return "Deliver first follow up message"
-        elif self.days_last_contacted() >= 3 and self.days_last_contacted() <= 7: 
+        elif self.days_last_contacted() <= 7:
             return "Deliver second follow up message"
         else:
             return 'Call now!'
-
-    def __str__(self):
-        return f"A potential prospect .{self.prospect}. is interested in purchasing .{self.product}., was last contacted .{self.days_last_contacted()}. days ago: .{self.action()}."
 
     def to_dict(self):
         return {"id": self.id,
@@ -125,6 +112,72 @@ class LeadTracker:
                 return lead
         raise ValueError("Lead not found")
 
+    def update_lead(self, lead_id, prospect, product, last_contacted):
+        prospect = prospect.strip().lower()
+        product = product.strip().lower()
+    
+        if not prospect:
+            raise ValueError('prospect cannot be empty')
+            
+        if not product:
+            raise ValueError('product cannot be empty')
+    
+        if not isinstance(last_contacted, date):
+            raise ValueError('Last contacted has to be a date')
+
+        if last_contacted > date.today():
+            raise ValueError("Date cannot be in the future")
+
+        for item in self.leads:
+            if item.id != lead_id:
+                if prospect == item.prospect and product == item.product:
+                    raise ValueError("prospect or product name cannot be the same as the existing Lead")
+
+        try:
+            lead = self.get_lead(lead_id)
+        except ValueError as error:
+            raise LookupError("Lead not found") from error
+
+        with sqlite3.connect(DB_PATH) as conn:
+
+            cursor = conn.execute("""
+                UPDATE leads
+                SET prospect = ?, product = ?, last_contacted = ?
+                WHERE id = ?
+            """, (prospect, product, last_contacted.isoformat(), lead_id))
+
+        if cursor.rowcount == 0:
+            raise LookupError("Lead not found")
+
+        lead.prospect = prospect
+        lead.product = product
+        lead.last_contacted = last_contacted
+
+        return "Lead updated successfully!"
+
+    def delete_lead(self, lead_id):
+        if not lead_id:
+            raise ValueError("Lead id cannot be empty")
+        if lead_id <= 0:
+            raise ValueError("Lead ID must be a positive integer")
+             
+        try:
+            lead = self.get_lead(lead_id)
+        except ValueError as error:
+            raise LookupError("Lead not found") from error
+
+        with sqlite3.connect(DB_PATH) as conn:
+            cursor = conn.execute("""
+                DELETE FROM leads WHERE id = ?
+            """, (lead_id,))
+
+        if cursor.rowcount == 0:
+            raise LookupError("Lead not found")
+
+        self.leads.remove(lead)
+        return "Lead deleted successfully!"
+
+        
 
     def view_all_leads(self):
         container = []
@@ -132,8 +185,8 @@ class LeadTracker:
             container.append(lead)
         return container
 
-
-
+        
+    
 
 
 
