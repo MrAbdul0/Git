@@ -3,8 +3,26 @@ from pydantic import BaseModel
 from datetime import date
 from lead_tracker_mini import LeadTracker
 
+from pathlib import Path
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
 app = FastAPI()
 tracker = LeadTracker()
+
+BASE_DIR = Path(__file__).resolve().parent
+
+STATIC_DIR = BASE_DIR / "static"
+
+app.mount(
+    "/static",
+    StaticFiles(directory=STATIC_DIR),
+    name="static"
+)
+
+@app.get("/", include_in_schema=False)
+def serve_frontend():
+    return FileResponse(STATIC_DIR / "index.html")
 
 
 class LeadCreate(BaseModel):

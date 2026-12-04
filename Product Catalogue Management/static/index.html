@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>LeadDesk — Lead Tracker</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="/" aria-label="LeadDesk home">
+        <span class="brand-mark">L</span>
+        <span>Lead<span class="brand-light">Desk</span></span>
+      </a>
+      <div class="workspace-label">WORKSPACE</div>
+      <nav class="side-nav" aria-label="Main navigation">
+        <a class="nav-item active" href="#overview"><span class="nav-icon">▦</span> Overview</a>
+        <a class="nav-item" href="#leads"><span class="nav-icon">☷</span> All leads</a>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="sidebar-note-icon">✦</div>
+        <div>
+          <strong>Keep conversations moving</strong>
+          <p>Track every prospect and know who needs a follow-up.</p>
+        </div>
+      </div>
+      <div class="sidebar-footer"><span class="online-dot"></span> API workspace</div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div>
+          <div class="eyebrow">SALES WORKSPACE <span class="eyebrow-dot">/</span> OVERVIEW</div>
+          <h1>Lead overview</h1>
+          <p class="page-subtitle">Keep track of your prospects and your next conversation.</p>
+        </div>
+        <div class="topbar-actions">
+          <span class="connection-pill" id="connectionStatus"><span class="status-dot"></span> Connecting</span>
+          <button class="button button-primary" id="addLeadButton"><span class="plus">＋</span> Add lead</button>
+        </div>
+      </header>
+
+      <section class="stats-grid" id="overview" aria-label="Lead summary">
+        <article class="stat-card stat-card-main">
+          <div class="stat-top"><span class="stat-label">TOTAL LEADS</span><span class="stat-symbol">▤</span></div>
+          <div class="stat-number" id="totalLeads">—</div>
+          <div class="stat-foot">All prospects in your tracker</div>
+        </article>
+        <article class="stat-card">
+          <div class="stat-top"><span class="stat-label">WAITING</span><span class="stat-symbol green">◷</span></div>
+          <div class="stat-number" id="waitingLeads">—</div>
+          <div class="stat-foot">Not ready for contact yet</div>
+        </article>
+        <article class="stat-card">
+          <div class="stat-top"><span class="stat-label">FOLLOW-UPS</span><span class="stat-symbol amber">↗</span></div>
+          <div class="stat-number" id="followupLeads">—</div>
+          <div class="stat-foot">First or second follow-up</div>
+        </article>
+        <article class="stat-card">
+          <div class="stat-top"><span class="stat-label">CALL NOW</span><span class="stat-symbol blue">☎</span></div>
+          <div class="stat-number" id="callNowLeads">—</div>
+          <div class="stat-foot">Ready for another contact</div>
+        </article>
+      </section>
+
+      <section class="panel" id="leads">
+        <div class="panel-heading">
+          <div>
+            <div class="section-kicker">YOUR PIPELINE</div>
+            <h2>All leads <span class="count-badge" id="leadCount">0</span></h2>
+            <p class="panel-description">Review, update or remove your saved prospects.</p>
+          </div>
+          <button class="button button-quiet" id="refreshButton" title="Refresh leads">↻ <span>Refresh</span></button>
+        </div>
+        <div class="toolbar">
+          <label class="search-box">
+            <span class="search-icon">⌕</span>
+            <input id="searchInput" type="search" placeholder="Search prospect or product…" autocomplete="off">
+          </label>
+          <label class="filter-wrap">
+            <span class="filter-label">SHOW</span>
+            <select id="actionFilter" aria-label="Filter leads by follow-up action">
+              <option value="all">All leads</option>
+              <option value="waiting">Waiting</option>
+              <option value="followup">Follow-ups</option>
+              <option value="call">Call now</option>
+            </select>
+          </label>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th class="id-column">ID</th>
+                <th>PROSPECT</th>
+                <th>PRODUCT</th>
+                <th>LAST CONTACTED</th>
+                <th>DAYS AGO</th>
+                <th>NEXT ACTION</th>
+                <th class="actions-column">ACTIONS</th>
+              </tr>
+            </thead>
+            <tbody id="leadsTableBody">
+              <tr><td colspan="7" class="loading-cell"><span class="loader"></span> Loading your leads…</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="panel-bottom">
+          <span id="tableSummary">Showing your saved leads</span>
+          <span class="data-source"><span class="online-dot"></span> Synced with your API</span>
+        </div>
+      </section>
+      <footer class="page-footer">LeadDesk <span>·</span> Powered by your FastAPI + SQLite backend</footer>
+    </main>
+  </div>
+
+  <div class="modal-backdrop" id="leadModal" hidden>
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-header">
+        <div>
+          <div class="section-kicker">LEAD DETAILS</div>
+          <h2 id="modalTitle">Add a new lead</h2>
+          <p id="modalSubtitle">Enter the prospect information below.</p>
+        </div>
+        <button class="icon-button" id="closeModalButton" aria-label="Close dialog">×</button>
+      </div>
+      <form id="leadForm">
+        <label class="form-field">Prospect name
+          <input id="prospectInput" name="prospect" type="text" placeholder="e.g. John Smith" maxlength="120" required>
+        </label>
+        <label class="form-field">Product
+          <input id="productInput" name="product" type="text" placeholder="e.g. Laptop" maxlength="120" required>
+        </label>
+        <label class="form-field">Last contacted
+          <input id="dateInput" name="last_contacted" type="date" required>
+          <span class="field-help">The date cannot be in the future.</span>
+        </label>
+        <div class="form-error" id="formError" role="alert" hidden></div>
+        <div class="modal-actions">
+          <button type="button" class="button button-quiet" id="cancelButton">Cancel</button>
+          <button type="submit" class="button button-primary" id="saveButton">Save lead</button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
