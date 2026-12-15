@@ -40,6 +40,16 @@ class LeadUpdate(BaseModel):
 def get_leads():
     return [lead.to_dict() for lead in tracker.view_all_leads()]
 
+@app.get("/leads/search")
+def search_leads(prospect: str):
+    try:
+        leads = tracker.search_lead_by_prospect(prospect)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    return [lead.to_dict() for lead in leads]
 
 @app.get("/leads/{lead_id}")
 def get_lead(lead_id: int):

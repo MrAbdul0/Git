@@ -1,9 +1,17 @@
-import sqlite3
-from pathlib import Path
+import psycopg
 from datetime import date
+import os
 
-DB_PATH = Path(__file__).with_name("leads.db")
+def get_connection():
+    conn = psycopg.connect(
+        host = "localhost",
+        dbname = "lead_tracker",
+        user = "postgres",
+        password = os.getenv("POSTGRES_PASSWORD"),
+        port = 5432
+    )
 
+    return conn
 class Lead:
     def __init__(self, prospect, product, last_contacted, lead_id=None):
         self.id = lead_id
@@ -36,154 +44,245 @@ class Lead:
 class LeadTracker:
 
     def __init__(self):
-        self.leads = []
         self.create_table()
-        self.load_leads()
 
     def create_table(self):
 
-        with sqlite3.connect(DB_PATH) as conn:
+        conn = get_connection()
 
+        try:
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS leads (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    prospect TEXT NOT NULL,
-                    product TEXT NOT NULL,
-                    last_contacted TEXT NOT NULL
+                    id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                    prospect VARCHAR(255) NOT NULL,
+                    product VARCHAR(255) NOT NULL,
+                    last_contacted DATE NOT NULL
                 )
             """)
 
-    def load_leads(self):
+            conn.commit()
 
-        with sqlite3.connect(DB_PATH) as conn:
-
-            rows = conn.execute(
-                "SELECT id, prospect, product, last_contacted FROM leads"
-            ).fetchall()
-
-        for lead_id, prospect, product, last_contacted in rows:
-
-            lead = Lead(
-                prospect,
-                product,
-                date.fromisoformat(last_contacted),
-                lead_id                   
-            )
-
-            self.leads.append(lead)
+        finally:
+            conn.close()
 
     def add_lead(self, prospect, product, last_contacted):
+
         prospect = prospect.strip().lower()
         product = product.strip().lower()
 
         if not prospect:
             raise ValueError("Prospect name cannot be empty")
+
         if not product:
             raise ValueError("Product name cannot be empty")
 
-        for item in self.leads:
-            if prospect == item.prospect and product == item.product:
-                raise ValueError("This Lead already exists")
-
         if not isinstance(last_contacted, date):
-            raise ValueError('Last contacted has to be a date')
+            raise ValueError("Last contacted has to be a date")
 
         if last_contacted > date.today():
             raise ValueError("Date cannot be in the future")
-        
-        with sqlite3.connect(DB_PATH) as conn:
 
-            cursor = conn.execute(
+        conn = get_connection()
+
+        try:
+
+            existing_lead = conn.execute(
+                """
+                SELECT id FROM leads
+                WHERE prospect = %s AND product = %s
+                """,
+                (prospect, product)
+            ).fetchone()
+
+            if existing_lead:
+                raise ValueError("This Lead already exists")
+
+            conn.execute(
                 """
                 INSERT INTO leads (prospect, product, last_contacted)
-                VALUES (?, ?, ?)
+                VALUES (%s, %s, %s)
                 """,
-                (prospect, product, last_contacted.isoformat())
+                (prospect, product, last_contacted)
             )
-            lead_id = cursor.lastrowid
 
-        self.leads.append(Lead(prospect, product, last_contacted, lead_id))
+            conn.commit()
+
+        finally:
+            conn.close()
 
         return "Lead added successfully!"
 
     def get_lead(self, lead_id):
-        for lead in self.leads:
-            if lead.id == lead_id:
-                return lead
-        raise ValueError("Lead not found")
+
+        conn = get_connection()
+
+        try:
+            row = conn.execute(
+                """
+                SELECT id, prospect, product, last_contacted
+                FROM leads
+                WHERE id = %s
+                """,
+                (lead_id,)
+            ).fetchone()
+
+        finally:
+            conn.close()
+
+        if row is None:
+            raise ValueError("Lead not found")
+
+        return Lead(
+            row[1],
+            row[2],
+            row[3],
+            row[0]
+        )
+    
+    def search_lead_by_prospect(self, prospect):
+
+        prospect = prospect.strip().lower()
+
+        if not prospect:
+            raise ValueError("Prospect cannot be empty")
+
+        conn = get_connection()
+
+        try:
+            rows = conn.execute(
+                """
+                SELECT id, prospect, product, last_contacted
+                FROM leads
+                WHERE prospect ILIKE %s
+                """,
+                (f"%{prospect}%",)
+            ).fetchall()
+
+        finally:
+            conn.close()
+
+        if not rows:
+            raise LookupError("Lead not found")
+
+        return [
+            Lead(
+                row[1],
+                row[2],
+                row[3],
+                row[0]
+            )
+            for row in rows
+        ]
 
     def update_lead(self, lead_id, prospect, product, last_contacted):
+
         prospect = prospect.strip().lower()
         product = product.strip().lower()
-    
+
         if not prospect:
-            raise ValueError('prospect cannot be empty')
-            
+            raise ValueError("Prospect cannot be empty")
+
         if not product:
-            raise ValueError('product cannot be empty')
-    
+            raise ValueError("Product cannot be empty")
+
         if not isinstance(last_contacted, date):
-            raise ValueError('Last contacted has to be a date')
+            raise ValueError("Last contacted has to be a date")
 
         if last_contacted > date.today():
             raise ValueError("Date cannot be in the future")
 
-        for item in self.leads:
-            if item.id != lead_id:
-                if prospect == item.prospect and product == item.product:
-                    raise ValueError("prospect or product name cannot be the same as the existing Lead")
+        conn = get_connection()
 
         try:
-            lead = self.get_lead(lead_id)
-        except ValueError as error:
-            raise LookupError("Lead not found") from error
 
-        with sqlite3.connect(DB_PATH) as conn:
+            existing_lead = conn.execute(
+                """
+                SELECT id FROM leads
+                WHERE prospect = %s
+                AND product = %s
+                AND id != %s
+                """,
+                (prospect, product, lead_id)
+            ).fetchone()
 
-            cursor = conn.execute("""
-                UPDATE leads
-                SET prospect = ?, product = ?, last_contacted = ?
-                WHERE id = ?
-            """, (prospect, product, last_contacted.isoformat(), lead_id))
+            if existing_lead:
+                raise ValueError(
+                    "Prospect or product name cannot be the same as an existing Lead"
+                )
 
-        if cursor.rowcount == 0:
-            raise LookupError("Lead not found")
+            cursor = conn.execute(
+                """
+            UPDATE leads
+            SET prospect = %s,
+                product = %s,
+                last_contacted = %s
+            WHERE id = %s
+            """,
+            (prospect, product, last_contacted, lead_id)
+        )
 
-        lead.prospect = prospect
-        lead.product = product
-        lead.last_contacted = last_contacted
+            if cursor.rowcount == 0:
+                raise LookupError("Lead not found")
+
+            conn.commit()
+
+        finally:
+            conn.close()
 
         return "Lead updated successfully!"
-
+      
     def delete_lead(self, lead_id):
         if not lead_id:
             raise ValueError("Lead id cannot be empty")
+
         if lead_id <= 0:
             raise ValueError("Lead ID must be a positive integer")
-             
+
+        conn = get_connection()
         try:
-            lead = self.get_lead(lead_id)
-        except ValueError as error:
-            raise LookupError("Lead not found") from error
+            cursor = conn.execute(
+                """
+                DELETE FROM leads
+                WHERE id = %s
+                """,
+                (lead_id,)
+            )
 
-        with sqlite3.connect(DB_PATH) as conn:
-            cursor = conn.execute("""
-                DELETE FROM leads WHERE id = ?
-            """, (lead_id,))
+            if cursor.rowcount == 0:
+                raise LookupError("Lead not found")
 
-        if cursor.rowcount == 0:
-            raise LookupError("Lead not found")
+            conn.commit()
 
-        self.leads.remove(lead)
+        finally:
+            conn.close()
+
         return "Lead deleted successfully!"
 
-        
-
     def view_all_leads(self):
-        container = []
-        for lead in self.leads:
-            container.append(lead)
-        return container
+
+        conn = get_connection()
+
+        try:
+            rows = conn.execute(
+                """
+                SELECT id, prospect, product, last_contacted
+                FROM leads
+                """
+            ).fetchall()
+
+        finally:
+            conn.close()
+
+        return [
+            Lead(
+                row[1],
+                row[2],
+                row[3],
+                row[0]
+            )
+            for row in rows
+        ]
+     
 
         
     
