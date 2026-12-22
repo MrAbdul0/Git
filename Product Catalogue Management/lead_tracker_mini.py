@@ -1,6 +1,7 @@
 import psycopg
 from datetime import date
 import os
+from psycopg.errors import UniqueViolation
 
 def get_connection():
     conn = psycopg.connect(
@@ -106,6 +107,13 @@ class LeadTracker:
             )
 
             conn.commit()
+        except UniqueViolation:
+            conn.rollback()
+            raise ValueError("This Lead already exists")
+
+        except Exception:
+            conn.rollback()
+            raise
 
         finally:
             conn.close()
@@ -130,7 +138,7 @@ class LeadTracker:
             conn.close()
 
         if row is None:
-            raise ValueError("Lead not found")
+            raise LookupError("Lead not found")
 
         return Lead(
             row[1],
@@ -225,6 +233,13 @@ class LeadTracker:
                 raise LookupError("Lead not found")
 
             conn.commit()
+        except UniqueViolation:
+            conn.rollback()
+            raise ValueError("Prospect and product combination already exists")
+
+        except Exception: 
+            conn.rollback()
+            raise       
 
         finally:
             conn.close()
@@ -232,11 +247,6 @@ class LeadTracker:
         return "Lead updated successfully!"
       
     def delete_lead(self, lead_id):
-        if not lead_id:
-            raise ValueError("Lead id cannot be empty")
-
-        if lead_id <= 0:
-            raise ValueError("Lead ID must be a positive integer")
 
         conn = get_connection()
         try:
@@ -252,6 +262,10 @@ class LeadTracker:
                 raise LookupError("Lead not found")
 
             conn.commit()
+
+        except Exception:
+            conn.rollback()
+            raise
 
         finally:
             conn.close()

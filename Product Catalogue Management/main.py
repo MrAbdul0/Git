@@ -1,3 +1,4 @@
+from user_manager import create_user,authenticate_user
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from datetime import date
@@ -35,6 +36,46 @@ class LeadUpdate(BaseModel):
     product: str
     last_contacted: date
 
+class UserCreate(BaseModel):
+    username: str
+    email: str
+    password: str
+
+class UserLogin(BaseModel):
+    email: str
+    password: str
+
+@app.post("/register", status_code=201)
+def register_user(user: UserCreate):
+    try:
+        user_id = create_user(
+            user.username,
+            user.email,
+            user.password
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    return {
+        "message": "User registered successfully",
+        "user_id": user_id
+    }
+
+@app.post("/login")
+def login_user(user: UserLogin):
+    try:
+        authenticated_user = authenticate_user(
+            user.email,
+            user.password
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    return {
+        "message": "Login successful",
+        "user_id": authenticated_user[0],
+        "username": authenticated_user[1],
+    }
 
 @app.get("/leads")
 def get_leads():
