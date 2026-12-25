@@ -14,11 +14,19 @@ def get_connection():
 
     return conn
 class Lead:
-    def __init__(self, prospect, product, last_contacted, lead_id=None):
+    def __init__(
+            self,
+            prospect, 
+            product, 
+            last_contacted,
+            lead_id=None, 
+            phone_number=None):
+        
         self.id = lead_id
         self.prospect = prospect
         self.product = product
         self.last_contacted = last_contacted
+        self.phone_number = phone_number
 
     def days_last_contacted(self):
         return (date.today() - self.last_contacted).days
@@ -38,6 +46,7 @@ class Lead:
                 "prospect": self.prospect, 
                 "product": self.product, 
                 "last_contacted": self.last_contacted.isoformat(),
+                "phone_number": self.phone_number,
                 "days_last_contacted": self.days_last_contacted(),
                 "action": self.action()
         }
@@ -66,7 +75,7 @@ class LeadTracker:
         finally:
             conn.close()
 
-    def add_lead(self, prospect, product, last_contacted):
+    def add_lead(self, prospect, product, last_contacted, user_id, phone_number=None):
 
         prospect = prospect.strip().lower()
         product = product.strip().lower()
@@ -90,9 +99,11 @@ class LeadTracker:
             existing_lead = conn.execute(
                 """
                 SELECT id FROM leads
-                WHERE prospect = %s AND product = %s
+                WHERE user_id = %s
+                AND prospect = %s 
+                AND product = %s
                 """,
-                (prospect, product)
+                (user_id, prospect, product)
             ).fetchone()
 
             if existing_lead:
@@ -100,10 +111,16 @@ class LeadTracker:
 
             conn.execute(
                 """
-                INSERT INTO leads (prospect, product, last_contacted)
-                VALUES (%s, %s, %s)
+                INSERT INTO leads (
+                prospect, 
+                product, 
+                last_contacted,
+                phone_number,
+                user_id
+            )
+                VALUES (%s, %s, %s, %s, %s)
                 """,
-                (prospect, product, last_contacted)
+                (prospect, product, last_contacted, phone_number, user_id)
             )
 
             conn.commit()
@@ -120,18 +137,18 @@ class LeadTracker:
 
         return "Lead added successfully!"
 
-    def get_lead(self, lead_id):
+    def get_lead(self, lead_id, user_id):
 
         conn = get_connection()
 
         try:
             row = conn.execute(
                 """
-                SELECT id, prospect, product, last_contacted
+                SELECT id, prospect, product, last_contacted, phone_number
                 FROM leads
-                WHERE id = %s
+                WHERE id = %s AND user_id = %s
                 """,
-                (lead_id,)
+                (lead_id, user_id)
             ).fetchone()
 
         finally:
@@ -144,10 +161,11 @@ class LeadTracker:
             row[1],
             row[2],
             row[3],
-            row[0]
+            row[0],
+            row[4]
         )
     
-    def search_lead_by_prospect(self, prospect):
+    def search_lead_by_prospect(self, prospect, user_id):
 
         prospect = prospect.strip().lower()
 
@@ -159,11 +177,12 @@ class LeadTracker:
         try:
             rows = conn.execute(
                 """
-                SELECT id, prospect, product, last_contacted
+                SELECT id, prospect, product, last_contacted, phone_number
                 FROM leads
-                WHERE prospect ILIKE %s
+                WHERE user_id = %s 
+                AND prospect ILIKE %s
                 """,
-                (f"%{prospect}%",)
+                (user_id, f"%{prospect}%")
             ).fetchall()
 
         finally:
@@ -177,12 +196,13 @@ class LeadTracker:
                 row[1],
                 row[2],
                 row[3],
-                row[0]
+                row[0],
+                row[4]
             )
             for row in rows
         ]
 
-    def update_lead(self, lead_id, prospect, product, last_contacted):
+    def update_lead(self, lead_id, prospect, product, last_contacted, user_id, phone_number=None):
 
         prospect = prospect.strip().lower()
         product = product.strip().lower()
@@ -206,11 +226,12 @@ class LeadTracker:
             existing_lead = conn.execute(
                 """
                 SELECT id FROM leads
-                WHERE prospect = %s
+                WHERE user_id = %s
+                AND prospect = %s
                 AND product = %s
                 AND id != %s
                 """,
-                (prospect, product, lead_id)
+                (user_id, prospect, product, lead_id)
             ).fetchone()
 
             if existing_lead:
@@ -223,10 +244,11 @@ class LeadTracker:
             UPDATE leads
             SET prospect = %s,
                 product = %s,
-                last_contacted = %s
-            WHERE id = %s
+                last_contacted = %s,
+                phone_number = %s
+            WHERE id = %s AND user_id = %s
             """,
-            (prospect, product, last_contacted, lead_id)
+            (prospect, product, last_contacted, phone_number, lead_id, user_id)
         )
 
             if cursor.rowcount == 0:
@@ -246,16 +268,17 @@ class LeadTracker:
 
         return "Lead updated successfully!"
       
-    def delete_lead(self, lead_id):
+    def delete_lead(self, lead_id, user_id):
 
         conn = get_connection()
         try:
             cursor = conn.execute(
                 """
                 DELETE FROM leads
-                WHERE id = %s
+                WHERE id = %s 
+                AND user_id = %s
                 """,
-                (lead_id,)
+                (lead_id, user_id)
             )
 
             if cursor.rowcount == 0:
@@ -272,16 +295,18 @@ class LeadTracker:
 
         return "Lead deleted successfully!"
 
-    def view_all_leads(self):
+    def view_all_leads(self, user_id):
 
         conn = get_connection()
 
         try:
             rows = conn.execute(
                 """
-                SELECT id, prospect, product, last_contacted
+                SELECT id, prospect, product, last_contacted, phone_number
                 FROM leads
-                """
+                WHERE user_id = %s
+                """,
+                (user_id,)
             ).fetchall()
 
         finally:
@@ -292,7 +317,8 @@ class LeadTracker:
                 row[1],
                 row[2],
                 row[3],
-                row[0]
+                row[0],
+                row[4]
             )
             for row in rows
         ]
