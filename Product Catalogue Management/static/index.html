@@ -9,7 +9,111 @@
   <script src="/static/app.js" defer></script>
 </head>
 <body>
-  <div class="app-shell">
+
+  <!-- AUTHENTICATION SCREEN -->
+  <section class="auth-screen" id="authScreen">
+
+    <div class="auth-card">
+
+      <a class="brand auth-brand" href="/">
+        <span class="brand-mark">L</span>
+        <span>Lead<span class="brand-light">Desk</span></span>
+      </a>
+
+      <div class="auth-heading">
+        <h1 id="authTitle">Welcome back</h1>
+        <p id="authSubtitle">Log in to manage your prospects.</p>
+      </div>
+
+      <!-- LOGIN FORM -->
+      <form id="loginForm">
+
+        <label class="form-field">
+          Email address
+          <input
+            type="email"
+            id="loginEmail"
+            placeholder="you@example.com"
+            required
+          >
+        </label>
+
+        <label class="form-field">
+          Password
+          <input
+            type="password"
+            id="loginPassword"
+            placeholder="Enter your password"
+            required
+          >
+        </label>
+
+        <div class="form-error" id="loginError" role="alert" hidden></div>
+
+        <button type="submit" class="button button-primary auth-submit">
+          Log in
+        </button>
+
+        <p class="auth-switch">
+          Don't have an account?
+          <button type="button" id="showRegister">Create account</button>
+        </p>
+
+      </form>
+
+      <!-- REGISTRATION FORM -->
+      <form id="registerForm" hidden>
+
+        <label class="form-field">
+          Username
+          <input
+            type="text"
+            id="registerUsername"
+            placeholder="Choose a username"
+            required
+          >
+        </label>
+
+        <label class="form-field">
+          Email address
+          <input
+            type="email"
+            id="registerEmail"
+            placeholder="you@example.com"
+            required
+          >
+        </label>
+
+        <label class="form-field">
+          Password
+          <input
+            type="password"
+            id="registerPassword"
+            placeholder="At least 8 characters"
+            minlength="8"
+            required
+          >
+        </label>
+
+        <div class="form-error" id="registerError" role="alert" hidden></div>
+
+        <button type="submit" class="button button-primary auth-submit">
+          Create account
+        </button>
+
+        <p class="auth-switch">
+          Already have an account?
+          <button type="button" id="showLogin">Log in</button>
+        </p>
+
+      </form>
+
+    </div>
+
+  </section>
+
+  <!-- MAIN APPLICATION -->
+  <div class="app-shell" id="appShell" hidden>
     <aside class="sidebar">
       <a class="brand" href="/" aria-label="LeadDesk home">
         <span class="brand-mark">L</span>
@@ -37,9 +141,21 @@
           <h1>Lead overview</h1>
           <p class="page-subtitle">Keep track of your prospects and your next conversation.</p>
         </div>
+        
         <div class="topbar-actions">
-          <span class="connection-pill" id="connectionStatus"><span class="status-dot"></span> Connecting</span>
-          <button class="button button-primary" id="addLeadButton"><span class="plus">＋</span> Add lead</button>
+
+          <span class="connection-pill" id="connectionStatus">
+            <span class="status-dot"></span> Connecting
+          </span>
+
+          <button class="button button-primary" id="addLeadButton">
+            <span class="plus">＋</span> Add lead
+          </button>
+
+          <button class="button button-quiet" id="logoutButton" type="button">
+            Logout
+          </button>
+
         </div>
       </header>
 
@@ -97,6 +213,7 @@
                 <th class="id-column">ID</th>
                 <th>PROSPECT</th>
                 <th>PRODUCT</th>
+                <th>PHONE NUMBER</th>
                 <th>LAST CONTACTED</th>
                 <th>DAYS AGO</th>
                 <th>NEXT ACTION</th>
@@ -133,6 +250,15 @@
         </label>
         <label class="form-field">Product
           <input id="productInput" name="product" type="text" placeholder="e.g. Laptop" maxlength="120" required>
+        </label>
+        <label class="form-field">Phone number
+          <input
+            id="phoneNumberInput"
+            name="phone_number"
+            type="tel"
+            placeholder="e.g. +2348012345678"
+            maxlength="20"
+          >
         </label>
         <label class="form-field">Last contacted
           <input id="dateInput" name="last_contacted" type="date" required>

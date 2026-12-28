@@ -1,3 +1,5 @@
+import secrets
+import hashlib
 import os
 import jwt
 from datetime import datetime, timedelta, timezone
@@ -9,6 +11,7 @@ if not SECRET_KEY:
     raise RuntimeError("JWT_SECRET_KEY environment variable is not set")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
+REFRESH_TOKEN_EXPIRE_DAYS = 7
 
 def hash_password(password:str):
     return password_hash.hash(password)
@@ -48,5 +51,11 @@ def verify_access_token(token:str):
 
     except jwt.InvalidTokenError:
         raise ValueError("Could not validate credentials")
+
+def generate_refresh_token():
+    return secrets.token_urlsafe(64)
+
+def hash_refresh_token(token: str):
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 

@@ -1,5 +1,25 @@
 const API_BASE = ""; // Same-origin: FastAPI serves both this page and /leads.
+// Authentication elements
+const authElements = {
+  screen: document.getElementById("authScreen"),
+  app: document.getElementById("appShell"),
 
+  loginForm: document.getElementById("loginForm"),
+  registerForm: document.getElementById("registerForm"),
+
+  loginEmail: document.getElementById("loginEmail"),
+  loginPassword: document.getElementById("loginPassword"),
+  loginError: document.getElementById("loginError"),
+
+  registerUsername: document.getElementById("registerUsername"),
+  registerEmail: document.getElementById("registerEmail"),
+  registerPassword: document.getElementById("registerPassword"),
+  registerError: document.getElementById("registerError")
+};
+
+// Temporarily store the JWT for the current browser session
+let accessToken = sessionStorage.getItem("accessToken");
+let refreshPromise = null;
 const elements = {
   table: document.getElementById("leadsTableBody"),
   total: document.getElementById("totalLeads"),
@@ -17,6 +37,7 @@ const elements = {
   modalSubtitle: document.getElementById("modalSubtitle"),
   prospect: document.getElementById("prospectInput"),
   product: document.getElementById("productInput"),
+  phoneNumber: document.getElementById("phoneNumberInput"),
   date: document.getElementById("dateInput"),
   error: document.getElementById("formError"),
   save: document.getElementById("saveButton"),
@@ -67,25 +88,97 @@ function showToast(message, isError = false) {
   toastTimer = setTimeout(() => elements.toast.classList.remove("show"), 3300);
 }
 
-async function apiRequest(path, options = {}) {
+async function refreshAccessToken() {
+
+  if (!refreshPromise) {
+
+    refreshPromise = (async () => {
+
+      try {
+        const response = await fetch(`${API_BASE}/refresh`, {
+          method: "POST",
+          credentials: "same-origin"
+        });
+
+        if (!response.ok) {
+          return false;
+        }
+
+        const payload = await response.json();
+
+        if (!payload.access_token) {
+          return false;
+        }
+
+        accessToken = payload.access_token;
+
+        sessionStorage.setItem("accessToken", accessToken);
+
+        return true;
+
+      } catch (error) {
+        return false;
+      }
+
+    })().finally(() => {
+      refreshPromise = null;
+    });
+  }
+
+  return refreshPromise;
+}
+
+async function apiRequest(path, options = {}, hasRetried = false) {
   let response;
+
   try {
     response = await fetch(`${API_BASE}${path}`, {
       ...options,
       headers: {
         ...(options.body ? { "Content-Type": "application/json" } : {}),
+        ...(accessToken
+          ? { "Authorization": `Bearer ${accessToken}` }
+          : {}),
         ...(options.headers || {})
       }
     });
+
   } catch (error) {
     throw new Error("Cannot reach the API. Check that your FastAPI server is running.");
   }
 
-  const payload = response.status === 204 ? null : await response.json().catch(() => null);
+  // If access token has expired, attempt to refresh it
+  if (
+    response.status === 401 &&
+    !hasRetried &&
+    accessToken &&
+    path !== "/refresh"
+  ) {
+
+    const refreshed = await refreshAccessToken();
+
+    if (refreshed) {
+      return apiRequest(path, options, true);
+    }
+
+    accessToken = null;
+    sessionStorage.removeItem("accessToken");
+
+    throw new Error("Your session has expired. Please log in again.");
+  }
+
+  const payload = response.status === 204
+    ? null
+    : await response.json().catch(() => null);
+
   if (!response.ok) {
     const detail = payload?.detail || payload?.message || `Request failed (${response.status}).`;
-    throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+
+    throw new Error(
+      typeof detail === "string" ? detail : JSON.stringify(detail)
+    );
   }
+
   return payload;
 }
 
@@ -100,7 +193,7 @@ async function loadLeads() {
     renderTable();
   } catch (error) {
     setConnection(false);
-    elements.table.innerHTML = `<tr><td colspan="7" class="empty-cell"><div class="empty-title">Couldn't load your leads</div><div class="empty-hint">${escapeHTML(error.message)}</div></td></tr>`;
+    elements.table.innerHTML = `<tr><td colspan="8" class="empty-cell"><div class="empty-title">Couldn't load your leads</div><div class="empty-hint">${escapeHTML(error.message)}</div></td></tr>`;
     elements.total.textContent = "—";
     elements.waiting.textContent = "—";
     elements.followups.textContent = "—";
@@ -130,7 +223,7 @@ function renderTable() {
 
   if (!visible.length) {
     const hasLeads = leads.length > 0;
-    elements.table.innerHTML = `<tr><td colspan="7" class="empty-cell"><div class="empty-title">${hasLeads ? "No matching leads" : "Your pipeline is empty"}</div><div class="empty-hint">${hasLeads ? "Try changing your search or filter." : "Add your first prospect to get started."}</div></td></tr>`;
+    elements.table.innerHTML = `<tr><td colspan="8" class="empty-cell"><div class="empty-title">${hasLeads ? "No matching leads" : "Your pipeline is empty"}</div><div class="empty-hint">${hasLeads ? "Try changing your search or filter." : "Add your first prospect to get started."}</div></td></tr>`;
   } else {
     elements.table.innerHTML = visible.map(lead => {
       const action = classifyAction(lead.action);
@@ -140,6 +233,7 @@ function renderTable() {
         <td>${escapeHTML(lead.id)}</td>
         <td><div class="prospect-cell"><span class="avatar">${escapeHTML(initials)}</span><span>${escapeHTML(lead.prospect)}</span></div></td>
         <td class="product-cell">${escapeHTML(lead.product)}</td>
+        <td class="phone-cell">${escapeHTML(lead.phone_number || "—")}</td>
         <td class="date-cell">${escapeHTML(formatDate(lead.last_contacted))}</td>
         <td class="days-cell">${lead.days_last_contacted == null ? "—" : escapeHTML(lead.days_last_contacted)}</td>
         <td><span class="badge ${action.key}">${escapeHTML(action.label)}</span></td>
@@ -164,6 +258,7 @@ function openModal(lead = null) {
   elements.save.textContent = lead ? "Save changes" : "Save lead";
   elements.prospect.value = lead?.prospect ?? "";
   elements.product.value = lead?.product ?? "";
+  elements.phoneNumber.value = lead?.phone_number ?? "";
   elements.date.value = lead?.last_contacted ?? new Date().toISOString().slice(0, 10);
   elements.date.max = new Date().toISOString().slice(0, 10);
   elements.modal.hidden = false;
@@ -180,10 +275,11 @@ async function submitLead(event) {
   const body = {
     prospect: elements.prospect.value.trim(),
     product: elements.product.value.trim(),
+    phone_number: elements.phoneNumber.value.trim() || null,
     last_contacted: elements.date.value
   };
   if (!body.prospect || !body.product || !body.last_contacted) {
-    elements.error.textContent = "Please complete all three fields.";
+    elements.error.textContent = "Please complete the prospect, product, and contact date fields.";
     elements.error.hidden = false;
     return;
   }
@@ -239,6 +335,144 @@ async function handleTableClick(event) {
   }
 }
 
+// =========================
+// AUTHENTICATION FUNCTIONS
+// =========================
+
+function showLoginForm() {
+  authElements.loginForm.hidden = false;
+  authElements.registerForm.hidden = true;
+
+  document.getElementById("authTitle").textContent = "Welcome back";
+  document.getElementById("authSubtitle").textContent =
+    "Log in to manage your prospects.";
+}
+
+function showRegisterForm() {
+  authElements.loginForm.hidden = true;
+  authElements.registerForm.hidden = false;
+
+  document.getElementById("authTitle").textContent = "Create your account";
+  document.getElementById("authSubtitle").textContent =
+    "Start managing your prospects with LeadDesk.";
+}
+
+
+// REGISTER USER
+
+async function registerUser(event) {
+  event.preventDefault();
+
+  authElements.registerError.hidden = true;
+
+  const userData = {
+    username: authElements.registerUsername.value.trim(),
+    email: authElements.registerEmail.value.trim(),
+    password: authElements.registerPassword.value
+  };
+
+  try {
+    await apiRequest("/register", {
+      method: "POST",
+      body: JSON.stringify(userData)
+    });
+
+    // Registration succeeded.
+    // Return the user to the login form.
+
+    authElements.loginEmail.value = userData.email;
+    authElements.registerForm.reset();
+
+    showLoginForm();
+
+    alert("Account created successfully. You can now log in.");
+
+  } catch (error) {
+    authElements.registerError.textContent = error.message;
+    authElements.registerError.hidden = false;
+  }
+}
+
+
+// LOG IN USER
+
+async function loginUser(event) {
+  event.preventDefault();
+
+  authElements.loginError.hidden = true;
+
+  const loginData = {
+    email: authElements.loginEmail.value.trim(),
+    password: authElements.loginPassword.value
+  };
+
+  try {
+    const result = await apiRequest("/login", {
+      method: "POST",
+      body: JSON.stringify(loginData)
+    });
+
+    // Save the JWT returned by FastAPI.
+
+    accessToken = result.access_token;
+
+    sessionStorage.setItem("accessToken", accessToken);
+
+    // Hide authentication screen and show dashboard.
+
+    authElements.screen.hidden = true;
+    authElements.app.hidden = false;
+
+    authElements.loginForm.reset();
+
+    // Load this user's leads.
+
+    await loadLeads();
+
+  } catch (error) {
+    authElements.loginError.textContent = error.message;
+    authElements.loginError.hidden = false;
+  }
+}
+
+async function logoutUser() {
+
+  try {
+    await fetch(`${API_BASE}/logout`, {
+      method: "POST",
+      credentials: "same-origin"
+    });
+
+  } catch (error) {
+    console.error("Logout request failed:", error);
+
+  } finally {
+
+    // Remove JWT from memory
+    accessToken = null;
+
+    // Remove JWT from session storage
+    sessionStorage.removeItem("accessToken");
+
+    // Hide dashboard
+    authElements.app.hidden = true;
+
+    // Display login screen
+    authElements.screen.hidden = false;
+
+    // Reset forms
+    authElements.loginForm.reset();
+    authElements.registerForm.reset();
+
+    // Clear previous error messages
+    authElements.loginError.hidden = true;
+    authElements.registerError.hidden = true;
+
+    // Return to login form
+    showLoginForm();
+  }
+}
+
 document.getElementById("addLeadButton").addEventListener("click", () => openModal());
 document.getElementById("closeModalButton").addEventListener("click", closeModal);
 document.getElementById("cancelButton").addEventListener("click", closeModal);
@@ -250,4 +484,27 @@ elements.filter.addEventListener("change", renderTable);
 elements.modal.addEventListener("click", event => { if (event.target === elements.modal) closeModal(); });
 document.addEventListener("keydown", event => { if (event.key === "Escape" && !elements.modal.hidden) closeModal(); });
 
-loadLeads();
+document.getElementById("showRegister")
+  .addEventListener("click", showRegisterForm);
+
+document.getElementById("showLogin")
+  .addEventListener("click", showLoginForm);
+
+authElements.registerForm.addEventListener("submit", registerUser);
+
+authElements.loginForm.addEventListener("submit", loginUser);
+
+document.getElementById("logoutButton")
+  .addEventListener("click", logoutUser);
+
+// Check whether a login token already exists.
+
+if (accessToken) {
+  authElements.screen.hidden = true;
+  authElements.app.hidden = false;
+
+  loadLeads();
+} else {
+  authElements.screen.hidden = false;
+  authElements.app.hidden = true;
+}
